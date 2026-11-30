@@ -1,0 +1,35 @@
+{
+  "title": "Gebeurtenis en detail browser",
+  "source": {
+    "type": "sqlserver",
+    "connection_env": "SQLSERVER_URL",
+    "database": "GebeurtenisDemo",
+    "query_timeout": 60,
+    "description": "Demodata (fictief), SQL Server"
+  },
+  "relation": {
+    "query": "SELECT f.episode_id, t.hoofdgroep AS tumorsoort_hoofdgroep, CONCAT(t.subgroep_code, ' - ', t.subgroep_oms) AS tumorsoort_subgroep, CONCAT(t.code, ' - ', t.oms) AS tumorsoort, e.soort_episode, e.incidentiejaar, e.geslacht, g.type AS gebeurtenis_type, CONCAT(g.code, ' - ', g.oms) AS gebeurtenis, CASE WHEN d.detail_id IS NOT NULL THEN RTRIM(CONCAT(d.code, ' - ', d.oms)) END AS detail, CASE WHEN u.uitkomst_id IS NOT NULL THEN CONCAT(u.code, ' - ', u.oms) END AS uitkomst FROM dbo.feit_gebeurtenis_detail f JOIN dbo.episode e ON e.episode_id = f.episode_id JOIN dbo.tumorsoort t ON t.tumorsoort_id = e.tumorsoort_id JOIN dbo.gebeurtenis g ON g.gebeurtenis_id = f.gebeurtenis_id LEFT JOIN dbo.detail d ON d.detail_id = f.detail_id LEFT JOIN dbo.uitkomst u ON u.uitkomst_id = f.uitkomst_id"
+  },
+  "episode_column": "episode_id",
+  "fields": {
+    "hoofdgroep":    { "column": "tumorsoort_hoofdgroep", "label": "Tumorsoort hoofdgroep" },
+    "subgroep":      { "column": "tumorsoort_subgroep",   "label": "Tumorsoort subgroep" },
+    "tumorsoort":    { "column": "tumorsoort",            "label": "Tumorsoort" },
+    "soort_episode": { "column": "soort_episode",         "label": "Soort episode" },
+    "jaar":          { "column": "incidentiejaar",        "label": "Incidentiejaar" },
+    "geslacht":      { "column": "geslacht",              "label": "Geslacht" },
+    "type":          { "column": "gebeurtenis_type",      "label": "Type" },
+    "gebeurtenis":   { "column": "gebeurtenis",           "label": "Gebeurtenis" },
+    "detail":        { "column": "detail",                "label": "Gebeurtenisdetail" },
+    "uitkomst":      { "column": "uitkomst",              "label": "Gebeurtenisuitkomst" }
+  },
+  "filters": ["hoofdgroep", "subgroep", "tumorsoort", "soort_episode", "jaar", "geslacht", "gebeurtenis", "detail"],
+  "required_filters": ["hoofdgroep"],
+  "defaults": { "hoofdgroep": ["Hoofd en hals"], "soort_episode": ["DIA"] },
+  "default_view": "gebeurtenissen",
+  "cascade_options": true,
+  "max_rows": 1000,
+  "max_options": 500,
+  "csv_separator": ";",
+  "csv_decimal_comma": true
+}

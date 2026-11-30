@@ -1,0 +1,31 @@
+{
+  "title": "Gebeurtenis en detail browser",
+  "source": {
+    "type": "sqlite",
+    "path": "sqlpage/sqlpage.db",
+    "description": "Demodata (fictief), SQLite"
+  },
+  "relation": { "table": "v_gebeurtenis_detail" },
+  "episode_column": "episode_id",
+  "fields": {
+    "hoofdgroep":    { "column": "tumorsoort_hoofdgroep", "label": "Tumorsoort hoofdgroep" },
+    "subgroep":      { "column": "tumorsoort_subgroep",   "label": "Tumorsoort subgroep" },
+    "tumorsoort":    { "column": "tumorsoort",            "label": "Tumorsoort" },
+    "soort_episode": { "column": "soort_episode",         "label": "Soort episode" },
+    "jaar":          { "column": "incidentiejaar",        "label": "Incidentiejaar" },
+    "geslacht":      { "column": "geslacht",              "label": "Geslacht" },
+    "type":          { "column": "gebeurtenis_type",      "label": "Type" },
+    "gebeurtenis":   { "column": "gebeurtenis",           "label": "Gebeurtenis" },
+    "detail":        { "column": "detail",                "label": "Gebeurtenisdetail" },
+    "uitkomst":      { "column": "uitkomst",              "label": "Gebeurtenisuitkomst" }
+  },
+  "filters": ["hoofdgroep", "subgroep", "tumorsoort", "soort_episode", "jaar", "geslacht", "gebeurtenis", "detail"],
+  "required_filters": ["hoofdgroep"],
+  "defaults": { "hoofdgroep": ["Hoofd en hals"], "soort_episode": ["DIA"] },
+  "default_view": "gebeurtenissen",
+  "cascade_options": true,
+  "max_rows": 1000,
+  "max_options": 500,
+  "csv_separator": ";",
+  "csv_decimal_comma": true
+}
