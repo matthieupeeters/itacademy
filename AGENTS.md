@@ -33,6 +33,7 @@ User-facing docs are in `README.md`. Specs are in `docs/specs/` (start with `doc
   - `0005_pascal_case_roles.sql`: recreates `meta_dimension` so `DateKey`/`CustomerID` give roles `Date`/`Customer`.
   - `0006_export_models.sql`: `export_model`, the registry of models loaded into the explorer.
   - `0001_create_items.sql`, `0003_ui_metadata.sql`: unused leftovers from earlier versions; kept because applied migrations must not disappear.
+- `tests/`: test suite (`unittest`), see Testing.
 - `sqlserver/`: SalesDW sample star schema for SQL Server (T-SQL scripts) and `run-migrations.ps1`.
 - `docs/`: story map, specs, arc42 docs and ADRs, review notes. `.claude/skills/` and `.github/` hold the story-mapping and spec workflows; keep the two copies in sync.
 
@@ -96,7 +97,12 @@ Edit `sqlpage/explorer.sql.tpl`. To add a placeholder, compute its value in the 
 
 ## Testing
 
-- **Test suite:** none. With SQLPage running, check pages with curl. If the explorer fails to parse, the generated SQL is in `sqlpage_files.contents`.
+- **Test suite:** `tests/`, stdlib `unittest`: `.venv\Scripts\python.exe -m unittest discover tests` (about 80 s; see README.md for what each file covers).
+  - `tests/support.py` builds throwaway explorer databases from the migrations, and `SQLPageServer` runs a private SQLPage on a free port in a temporary copy of the app. Tests never touch `sqlpage/sqlpage.db`, `exports/` or running instances.
+  - Tests that need `sqlpage.exe` or SQL Server (SalesDW) skip themselves when it's missing; `SKIP_SQLPAGE=1` / `SKIP_SQLSERVER=1` skip them on purpose.
+  - The demo fact data is random, so page tests compare against queries on the instance's own database (`server.query`) rather than fixed numbers.
+  - Add tests with every behaviour change. If a test copies a new file or folder into the temporary app, add it to `SQLPageServer.COPY`.
+- **Manual checks:** with SQLPage running, check pages with curl. If the explorer fails to parse, the generated SQL is in `sqlpage_files.contents`.
 
   ```
   curl -s -G http://127.0.0.1:8082/index.sql -d fact=fact_sales -d x=a2 --data-urlencode 'a11[]=Home'

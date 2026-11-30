@@ -84,6 +84,26 @@ On the table page, **Load into the explorer** is on by default:
 - **Every numeric fact column is a measure**, including ones that don't add up meaningfully, such as `OrderLine`.
 - **Local use only:** the app has no login, and its pages can run the exporter (`allow_exec`). It listens on 127.0.0.1 only; don't expose it to a network. Forms that change something refuse requests from other websites.
 
+## Tests
+
+The test suite is in [tests/](tests/) and uses Python's built-in `unittest`, so it needs nothing beyond what `start.ps1` installs. Run it from the project root, after `start.ps1` has run once (for `sqlpage.exe` and `.venv`):
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover tests           # everything
+.venv\Scripts\python.exe -m unittest discover tests -v        # with test names
+.venv\Scripts\python.exe -m unittest discover tests -p test_exporter.py   # one file
+```
+
+| File                 | Tests                                                                                   | Needs                    |
+| -------------------- | --------------------------------------------------------------------------------------- | ------------------------ |
+| `test_exporter.py`   | Exporter functions: type mapping, `CREATE TABLE`, model names, file names               | —                        |
+| `test_discovery.py`  | Discovery of fact tables, dimensions, attributes and measures                            | —                        |
+| `test_models.py`     | Loading exports into the explorer and removing them; the exporter's command line         | —                        |
+| `test_pages.py`      | Explorer page, CSV download, filters, models in the explorer, export page checks          | `sqlpage.exe`            |
+| `test_sqlserver.py`  | Exporting from SQL Server, end to end, from the command line and through the pages       | SQL Server with SalesDW  |
+
+The tests never touch your own data: they work on temporary databases, and the page tests start their own SQLPage on a free port in a temporary copy of the app. Tests whose requirements are missing are skipped, with the reason. To skip them on purpose, set `SKIP_SQLSERVER=1` or `SKIP_SQLPAGE=1`. The SQL Server tests use `SQLSERVER_URL` from `.env` and the SalesDW database from [sqlserver/README.md](sqlserver/README.md).
+
 ## Project layout
 
 | Path                         | Contents                                                                         |
@@ -97,6 +117,7 @@ On the table page, **Load into the explorer** is on by default:
 | `sqlpage/explorer.sql.tpl`   | Template of the generated explorer page                                         |
 | `exports/`                   | Exported SQLite files (not in git)                                              |
 | `sqlserver/`                 | SalesDW sample database for SQL Server                                          |
+| `tests/`                     | Test suite (see [Tests](#tests))                                                |
 | `docs/`                      | Story map, specs, arc42 architecture docs and decisions, review notes           |
 
 For developers and AI agents, [AGENTS.md](AGENTS.md) explains how the pieces work and how to test changes.
