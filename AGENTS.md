@@ -37,6 +37,8 @@ Config is in `sqlpage/sqlpage.json` (database `sqlpage.db`, created on first sta
 - SQLPage parses SQL before SQLite sees it. SQLite-only syntax can fail with "Parsing failed", e.g. `x IS NOT 'value'` – use `COALESCE(x, '') <> 'value'`.
 - `SET` variables are stored as text.
 
+- The csv component writes SQL `NULL` as the text `null`; return `''` instead where that matters.
+
 ## Testing
 
 No test suite. With SQLPage running, check pages with curl, e.g.:
@@ -44,3 +46,22 @@ No test suite. With SQLPage running, check pages with curl, e.g.:
 ```
 curl -s -G http://127.0.0.1:8080/index.sql -d format=csv -d x=year --data-urlencode 'year[]=2025'
 ```
+
+- The user usually has SQLPage running on port 8080. To test without touching it or its database, start a second instance from the folder you're testing, with its own database:
+  `LISTEN_ON=127.0.0.1:8081 DATABASE_URL='sqlite://sqlpage.db?mode=rwc' ../sqlpage-app/sqlpage.exe`
+- Links in rendered HTML are entity-encoded (`&#x3D;`, `&amp;`); decode them before requesting them with curl.
+- Check query results against SQLite directly with Python's `sqlite3` module (`python -I`); the `sqlite3` CLI is not installed.
+- A "Parsing failed" error points at the end of the statement, not the cause. Find the culprit by requesting a scratch page that contains a growing prefix of the statements.
+- Page edits can't be checked visually from the shell (chart rendering, Tom Select dropdowns); ask the user to look in the browser.
+
+## Environment
+
+- Windows 11, Git Bash. Tools: Python 3 (`python`), Node.js, git, GitHub CLI at `C:\Program Files\GitHub CLI\gh.exe` (may not be on PATH in older shells).
+- SQLPage v0.48.0. `sqlpage.exe` and `sqlpage.db` are not in git; download the Windows binary from SQLPage's GitHub releases into this folder.
+
+## Git
+
+- Remote: `github.com/matthieupeeters/itacademy` (public). `gh` is logged in with a fine-grained token scoped to this repo only; git uses it via `gh auth git-credential`.
+- Branches: `main` (this explorer, hand-written for the sales star schema) and `dynamic` (schema-driven explorer for any star schema), usually checked out as a worktree in `../sqlpage-app-dynamic`.
+- Commit identity is set in the repo config (GitHub noreply address); don't change the global git config.
+- `.gitattributes` forces LF line endings: SQLPage checksums applied migrations, so a CRLF checkout would make them look modified.
