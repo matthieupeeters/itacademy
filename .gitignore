@@ -1,3 +1,14 @@
 sqlpage.exe
 sqlpage.db
 sqlpage.db-*
+
+# Local settings (contains the SQL Server password)
+.env
+
+# Python environment, recreated by start.ps1
+.venv/
+__pycache__/
+
+# Exported files
+exports/*
+!exports/.gitkeep

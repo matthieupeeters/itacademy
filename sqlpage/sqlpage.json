@@ -1,4 +1,5 @@
 {
-  "database_url": "sqlite://sqlpage.db?mode=rwc",
-  "listen_on": "127.0.0.1:8080"
+  "database_url": "sqlite://sqlpage/sqlpage.db?mode=rwc",
+  "listen_on": "127.0.0.1:8080",
+  "allow_exec": true
 }

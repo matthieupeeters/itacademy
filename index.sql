@@ -135,10 +135,12 @@ WHERE n_attrs > 0
 ON CONFLICT (path) DO UPDATE SET contents = excluded.contents, last_modified = excluded.last_modified
 WHERE sqlpage_files.contents <> excluded.contents;
 
-SELECT 'shell' AS component, 'Data Explorer' AS title, 'chart-bar' AS icon;
+SELECT 'dynamic' AS component, sqlpage.run_sql('shell.sql') AS properties;
 
 SELECT 'alert' AS component, 'warning' AS color, 'No fact tables found' AS title,
-    'A fact table is a table with foreign keys to dimension tables, which no other table references.' AS description
+    'A fact table is a table with foreign keys to dimension tables, which no other table references. '
+    || 'Export one from SQL Server to explore it here.' AS description,
+    '/export/' AS link, 'Export from SQL Server' AS link_text
 WHERE $fact_name IS NULL;
 
 SELECT 'table' AS component, TRUE AS small
