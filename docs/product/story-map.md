@@ -1,7 +1,7 @@
-# User Story Map: SQL Server to SQLite Exporter
+# User Story Map: SQL Server Export and Data Explorer
 
 ## Goal
-Let data engineers quickly export a chosen slice of a SQL Server database into a single, self-contained SQLite file, so analysts and partners can explore the data without needing server access.
+Let data engineers quickly export a chosen slice of a SQL Server database into a single, self-contained SQLite file, and explore the exported star schema right away, so analysts and partners get data they can trust without needing server access.
 
 ## Primary User
 A DBA or data engineer who handles data requests from analysts and partners. They want to package exactly the right data (consistent, safe to share, and well documented) with as little manual work as possible.
@@ -41,3 +41,13 @@ A DBA or data engineer who handles data requests from analysts and partners. The
 | --- | ------------------------------------------------------------------------------------------------------- |
 | 013 | As a data engineer, I can run a saved profile on a schedule (e.g. every Monday) so recurring requests run by themselves |
 | 014 | As a data engineer, I can see the history of export runs and whether each one succeeded                   |
+
+### Explore the exported model
+| #   | Story                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------- |
+| 015 | As a data engineer, I can load an export into the explorer under a name I choose, so I can check the model before I share it |
+| 016 | As a data engineer, I can see the fact tables with their dimensions and measures, so I understand the model's structure at a glance |
+| 017 | As a data engineer, I can chart a measure grouped by one dimension attribute and broken down by another, in the chart type I choose |
+| 018 | As a data engineer, I can filter on dimension members and see which members have no data under the current filters |
+| 019 | As a data engineer, I can download the charted figures as CSV, so I can check or share them elsewhere |
+| 020 | As a data engineer, I can remove a model from the explorer when I no longer need it |

@@ -2,41 +2,56 @@
 
 ## Level 1: Overall System
 
-<!-- Top-level decomposition of the system into its main building blocks -->
-
 ```
- Browser ──HTTP──► SQLPage (app/*.sql) ──T-SQL──► SQL Server
-                        │                             ▲
-                  sqlpage.exec                        │ pyodbc
-                        ▼                             │
-                exporter/export.py ───────────────────┘
-                        │
-                        ▼
-              app/exports/*.sqlite ──(static download)──► Browser
+                      ┌──────────────────────── SQLPage (web root = project root) ─────────────────────────┐
+ Browser ──HTTP──►    │  shell.sql (menu)                                                                  │
+                      │  index.sql ──► generated page in sqlpage_files ──┐        export/*.sql             │
+                      │        (explorer, spec 002)                      │   (export, specs 001 + 003)     │
+                      └──────────────────────────────────────────────────┼───────────────┬─────────────────┘
+                                                                         │ SQL           │ sqlpage.exec → JSON
+                                                                         ▼               ▼
+                                                   sqlpage/sqlpage.db  ◄──── load/unload ── exporter/export.py ──pyodbc──► SQL Server
+                                                   (demo schema, meta_*      models               │
+                                                    views, models)                                 ▼
+                                                                                         exports/*.sqlite ──► download
 ```
 
-| Building Block       | Description                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `app/index.sql`      | Shows the server connection and lists the user databases (story 001)                                   |
-| `app/database.sql`   | Lists the tables of a database with row counts and lets the user tick the ones to export (story 003)   |
-| `app/export.sql`     | Runs the exporter and shows the result with a download button (story 007)                              |
-| `exporter/export.py` | Copies the selected tables, with column types, primary keys and foreign keys, into a new SQLite file    |
-| `sqlpage/sqlpage.json` | SQLPage configuration (web root, port, `allow_exec`)                                                 |
-
-See [ADR 0001](decisions/0001-sqlpage-ui-with-python-exporter.md) for the reasoning.
+| Building Block               | Description                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `index.sql`                  | Explorer: overview of fact tables, fact table picker; generates and embeds the explorer page (spec 002) |
+| `sqlpage/explorer.sql.tpl`   | Template of the explorer page: form, filters, chart, CSV (spec 002, ADR 0003)                        |
+| `shell.sql`                  | Shared page shell with the Explore / Export menu                                                     |
+| `export/index.sql`           | SQL Server connection, list of databases, models in the explorer and their removal (specs 001, 003)  |
+| `export/database.sql`        | Table selection, model name, "Load into the explorer" switch (specs 001, 003)                        |
+| `export/run.sql`             | Runs the export and shows the result, download and Explore buttons (specs 001, 003)                  |
+| `export/unload.sql`          | Removes a model (spec 003)                                                                           |
+| `exporter/export.py`         | Everything that touches SQL Server, writes export files, and loads/unloads models (ADR 0002)         |
+| `sqlpage/migrations/`        | Explorer database schema: demo star schema (0002), discovery views (0004, 0005), model registry (0006) |
+| `sqlpage/sqlpage.db`         | Explorer database (not in git; created by the migrations on first start)                             |
+| `exports/`                   | Exported SQLite files, served for download (not in git)                                               |
+| `sqlserver/`                 | SalesDW sample database for SQL Server and the script that creates it                                |
+| `start.ps1`                  | Sets up `sqlpage.exe`, `.env` and the Python environment, then starts SQLPage                        |
 
 ## Level 2: Component Details
 
-<!-- Decomposition of individual building blocks from level 1 -->
+### exporter/export.py
 
-### [Component Name]
+| Command     | Used by               | Does                                                                                  |
+| ----------- | --------------------- | ------------------------------------------------------------------------------------- |
+| `databases` | `export/index.sql`    | Server name, version, login, and the online user databases                           |
+| `tables`    | `export/database.sql` | Tables of a database with schema, row count and object_id                            |
+| `export`    | `export/run.sql`      | Copies tables (by object_id) into a new file; with `--explore`, loads it as a model   |
+| `unload`    | `export/unload.sql`   | Drops a model's tables, generated pages and registry row                              |
 
-<!-- Purpose, interfaces, contained building blocks -->
+Every command prints one JSON object (`{"ok": true, ...}` or `{"ok": false, "error": ...}`) and exits 0.
 
-```
-[diagram placeholder: level 2 building blocks]
-```
+### Explorer discovery views (migrations 0004, 0005)
 
-## Level 3: Internal Structure (if needed)
+| View              | Contents                                                                   |
+| ----------------- | -------------------------------------------------------------------------- |
+| `meta_fact_table` | Tables with foreign keys that no other table references                   |
+| `meta_dimension`  | Single-column foreign keys of fact tables: role, dimension table and key  |
+| `meta_attribute`  | Non-key columns of dimension tables, keyed `a1`, `a2`, ... per fact table |
+| `meta_measure`    | Row count, and sum/avg/min/max of numeric non-key fact columns            |
 
-<!-- Further decomposition only where architecturally significant -->
+See [ADR 0002](decisions/0002-one-sqlpage-app-on-sqlite.md) and [ADR 0003](decisions/0003-generated-explorer-pages.md) for the reasoning.

@@ -1,6 +1,6 @@
 # ADR 0001: SQLPage web UI with a Python exporter
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0002](0002-one-sqlpage-app-on-sqlite.md) (2026-11-30)
 - **Date:** 2026-11-30
 - **Stories:** 001, 003, 007
 

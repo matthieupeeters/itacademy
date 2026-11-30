@@ -376,11 +376,7 @@ def load_into_explorer(explorer_db: Path, label: str, database: str, export_file
             rows += db.execute(f"SELECT COUNT(*) FROM main.{q(label + '.' + name)}").fetchone()[0]
         db.execute(
             """INSERT INTO export_model (label, source_server, source_database, export_file, table_count, row_count)
-               VALUES (?, ?, ?, ?, ?, ?)
-               ON CONFLICT (label) DO UPDATE SET
-                   source_server = excluded.source_server, source_database = excluded.source_database,
-                   export_file = excluded.export_file, table_count = excluded.table_count,
-                   row_count = excluded.row_count, loaded_at = CURRENT_TIMESTAMP""",
+               VALUES (?, ?, ?, ?, ?, ?)""",
             (label, server_name(), database, export_file.name, len(tables), rows))
         db.execute("COMMIT")
         return {"label": label, "tables": [f"{label}.{t}" for t in tables], "replaced": removed > 0}
@@ -396,8 +392,8 @@ def unload_model(explorer_db: Path, label: str) -> dict:
     db = open_explorer_db(explorer_db)
     try:
         db.execute("BEGIN IMMEDIATE")
+        known = db.execute("SELECT COUNT(*) FROM export_model WHERE label = ? COLLATE NOCASE", (label,)).fetchone()[0]
         removed = drop_model_tables(db, label)
-        known = db.execute("DELETE FROM export_model WHERE label = ?", (label,)).rowcount
         db.execute("COMMIT")
     except BaseException:
         if db.in_transaction:
@@ -421,11 +417,13 @@ def open_explorer_db(path: Path) -> sqlite3.Connection:
 
 
 def drop_model_tables(db: sqlite3.Connection, label: str) -> int:
-    """Drops the tables of a model and the explorer pages generated for them."""
+    """Drops the tables of a model and the explorer pages generated for them, and unregisters it.
+    Model names are case-insensitive, like SQLite table names."""
     prefix = f"{label}."
     tables = [r[0] for r in db.execute(
-        "SELECT name FROM main.sqlite_master WHERE type = 'table' AND substr(name, 1, ?) = ?",
+        "SELECT name FROM main.sqlite_master WHERE type = 'table' AND lower(substr(name, 1, ?)) = lower(?)",
         (len(prefix), prefix))]
+    db.execute("DELETE FROM export_model WHERE label = ? COLLATE NOCASE", (label,))
     for name in tables:
         db.execute(f"DROP TABLE main.{q(name)}")
         # index.sql stores a generated page per fact table as dynamic/<hex of the UTF-8 name>.sql
