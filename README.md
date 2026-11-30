@@ -1,3 +1,5 @@
+WARNING: AI generated code
+
 # Data Explorer with SQL Server export
 
 A [SQLPage](https://sql-page.com) app for data engineers:
