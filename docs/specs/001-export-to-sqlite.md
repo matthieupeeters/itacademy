@@ -24,7 +24,7 @@
 | Status          | Implemented                                                            |
 | Author          | Claude Code, written after the implementation; to be reviewed by the product owner |
 | Created         | 2026-11-30                                                             |
-| Last updated    | 2026-11-30                                                             |
+| Last updated    | 2026-11-30 (review fixes, see docs/reviews)                            |
 | Epic / Parent   | [Specs overview](README.md): export and display model                  |
 | Arc42 reference | 3 (context), 5 (building blocks), 9 (ADR 0002)                         |
 
@@ -69,13 +69,13 @@ From a browser, a data engineer picks a database on the configured SQL Server, t
 | ID     | Requirement                                                                                                         | Priority | User Story |
 | ------ | ------------------------------------------------------------------------------------------------------------------- | -------- | ---------- |
 | FR-001 | The system shall show the name, version and edition of the configured SQL Server and the login it connects with.    | Must     | US-001     |
-| FR-002 | The system shall list the online user databases on the server (not master, tempdb, model or msdb), with their size and creation date. | Must | US-001 |
+| FR-002 | The system shall list the online user databases on the server that the login can open (not master, tempdb, model or msdb), with their creation date, and their size when the login may see it. | Must | US-001 |
 | FR-003 | When the server can't be reached or the login fails, the system shall show the error and point to the `SQLSERVER_URL` setting. | Must | US-001 |
 | FR-004 | The system shall list the user tables of a chosen database with schema, name and row count.                        | Must     | US-003     |
 | FR-005 | The system shall let the user tick any subset of the tables, and offer "Select all" and "Clear selection".         | Must     | US-003     |
-| FR-006 | The system shall export the ticked tables into a new SQLite file named `<database>_<yyyyMMdd_HHmmss>.sqlite`.      | Must     | US-007     |
-| FR-007 | The system shall keep, per column, the name, the SQL Server type name (with length, precision and scale) as the declared type, and NOT NULL. | Must | US-007 |
-| FR-008 | The system shall keep primary keys, including composite keys.                                                       | Must     | US-007     |
+| FR-006 | The system shall export the ticked tables into a new SQLite file named `<database>_<yyyyMMdd_HHmmss>.sqlite`, with `_2`, `_3`, ... added when that name is taken. | Must | US-007 |
+| FR-007 | The system shall keep, per column, the name, the SQL Server type name (with length, precision and scale) as the declared type, and NOT NULL. Alias types such as `sysname` get their base type. | Must | US-007 |
+| FR-008 | The system shall keep primary keys, including composite keys, and unique constraints and unfiltered unique indexes. | Must | US-007 |
 | FR-009 | The system shall keep foreign keys between exported tables, and leave out foreign keys to tables that aren't exported. | Must  | US-007     |
 | FR-010 | The system shall name tables in the `dbo` schema after the table, and tables in other schemas `<schema>_<table>`.  | Must     | US-007     |
 | FR-011 | The system shall copy all rows: text including non-ASCII characters, numbers, dates and times as ISO 8601 text, binary data as blobs, and NULLs. Types SQLite can't hold (spatial, hierarchyid, xml, sql_variant, datetimeoffset, time) are stored as text. | Must | US-007 |
@@ -195,7 +195,7 @@ A user database on the configured SQL Server.
 
 | Attribute | Type     | Constraints                          | Description                         |
 | --------- | -------- | ------------------------------------ | ----------------------------------- |
-| fileName  | string   | `<database>_<yyyyMMdd_HHmmss>.sqlite` | Stored in `exports/`               |
+| fileName  | string   | `<database>_<yyyyMMdd_HHmmss>[_n].sqlite` | Stored in `exports/`           |
 | bytes     | integer  | > 0                                  |                                     |
 | seconds   | decimal  | ≥ 0                                  | Duration of the export              |
 
@@ -227,7 +227,8 @@ A user database on the configured SQL Server.
 | NFR-001 | Performance | Exporting all SalesDW tables (65,110 rows) takes less than 5 seconds on a developer laptop.           |
 | NFR-002 | Security    | The SQL Server password lives only in `.env`, which is not committed and not served over HTTP.         |
 | NFR-003 | Security    | The app listens on 127.0.0.1 only (see ADR 0002 for why it must not be exposed).                       |
-| NFR-004 | Security    | User input never becomes part of SQL text: tables are selected by object_id, databases by name as a connection parameter. |
+| NFR-004 | Security    | User input never becomes part of SQL text: tables are selected by object_id, databases by name as a connection parameter. On the exporter's command line, user input always comes after `--`, so it can't be read as an option. |
+| NFR-005 | Security    | POST requests that change state (export, remove a model) are refused when they come from another website (`Origin` header). |
 
 ## 7. Edge Cases and Error Scenarios
 
@@ -241,6 +242,9 @@ A user database on the configured SQL Server.
 | EC-6 | Unknown database in the URL                           | Error from SQL Server on the tables page; no crash                        |
 | EC-7 | Table and column names with spaces, quotes or `]`     | Quoted correctly in both SQL Server and SQLite                            |
 | EC-8 | Very large tables                                     | Rows are copied in batches of 5,000; the page waits until the export ends |
+| EC-9 | Two exports of the same database in the same second  | Two files: the second gets a `_2` suffix                                  |
+| EC-10 | Database name starting with `-`                      | Treated as a name, not as an option of the exporter                       |
+| EC-11 | `DECIMAL` values with more than 15 significant digits | Stored as SQLite REAL (8-byte float), so they are rounded; see Open Questions |
 
 ## 8. Success Criteria
 
@@ -276,6 +280,7 @@ A user database on the configured SQL Server.
 | --- | -------------------------------------------------------------------------------------------- | ------------- | ------ | ---------- |
 | 1   | Story 001 is implemented as "the configured server". Should users be able to connect to other servers from the UI? | Product owner | Open | |
 | 2   | Should exports be cleaned up automatically after some time? `exports/` grows with every export. | Product owner | Open | |
+| 3   | Should `DECIMAL` values be stored as text to keep full precision? That would make them sum as text in the explorer. | Product owner | Open | |
 
 ---
 

@@ -1,4 +1,9 @@
 -- Spec 003 (story 020): remove a model from the explorer. The exported file is kept.
+-- Refuse POSTs from other websites (CSRF): browsers always send Origin with a cross-site POST.
+SET origin = sqlpage.header('origin');
+SET host = sqlpage.header('host');
+SELECT 'redirect' AS component, '/export/index.sql' AS link
+WHERE $origin IS NOT NULL AND $origin NOT IN ('http://' || $host, 'https://' || $host);
 SELECT 'redirect' AS component, 'index.sql' AS link WHERE COALESCE(:label, '') = '';
 
 SET label_arg = '--label=' || :label;

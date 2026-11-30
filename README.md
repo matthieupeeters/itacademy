@@ -41,10 +41,11 @@ What's in the file (`exports/<database>_<timestamp>.sqlite`):
 | SQL Server                        | SQLite                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------ |
 | `dbo.Customer`, `fact.Sales`      | `Customer`, `fact_Sales` (schema prefix except for `dbo`)                       |
-| Column types                      | The SQL Server type as declared type, e.g. `DECIMAL(10,2)`, `NVARCHAR(50)`, `DATE` |
-| `NOT NULL`, primary keys          | Kept, including composite keys                                                 |
+| Column types                      | The SQL Server type as declared type, e.g. `DECIMAL(10,2)`, `NVARCHAR(50)`, `DATE`; alias types such as `sysname` become their base type |
+| `NOT NULL`, primary keys, unique keys | Kept, including composite keys                                             |
 | Foreign keys                      | Kept between exported tables; keys to tables that weren't exported are left out |
 | Dates and times                   | ISO 8601 text, e.g. `2024-01-31`, `2020-03-14 03:33:00`                        |
+| `DECIMAL`, `MONEY`                | Numbers (SQLite REAL), so values with more than 15 significant digits are rounded |
 | Spatial, `xml`, `hierarchyid`, ... | Text                                                                          |
 
 Errors (no connection, nothing selected, a table that was dropped meanwhile, name clashes) are shown on the page, and never leave a half-written file behind.
@@ -79,7 +80,7 @@ On the table page, **Load into the explorer** is on by default:
 - **Waiting:** the page waits while an export runs, without a progress bar.
 - **Snowflaked dimensions** (e.g. Store → Region) aren't followed, so region or category names aren't available as attributes.
 - **Every numeric fact column is a measure**, including ones that don't add up meaningfully, such as `OrderLine`.
-- **Local use only:** the app has no login, and its pages can run the exporter (`allow_exec`). It listens on 127.0.0.1 only; don't expose it to a network.
+- **Local use only:** the app has no login, and its pages can run the exporter (`allow_exec`). It listens on 127.0.0.1 only; don't expose it to a network. Forms that change something refuse requests from other websites.
 
 ## Project layout
 

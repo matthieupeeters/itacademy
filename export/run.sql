@@ -1,12 +1,18 @@
 -- Spec 001 (story 007): export the selected tables to a new SQLite file.
 -- Spec 003 (story 015): optionally load the export into the explorer as a model.
+-- Refuse POSTs from other websites (CSRF): browsers always send Origin with a cross-site POST.
+SET origin = sqlpage.header('origin');
+SET host = sqlpage.header('host');
+SELECT 'redirect' AS component, '/export/index.sql' AS link
+WHERE $origin IS NOT NULL AND $origin NOT IN ('http://' || $host, 'https://' || $host);
 SELECT 'redirect' AS component, 'index.sql' AS link WHERE :db IS NULL;
 
 -- sqlpage.exec arguments can't be expressions, and NULL arguments are left out:
 -- without a label or the switch, the flag is simply not passed.
 SET label_arg = CASE WHEN COALESCE(:label, '') <> '' THEN '--label=' || :label END;
 SET explore_arg = CASE WHEN :explore IS NOT NULL THEN '--explore' END;
-SET result = sqlpage.exec('python', 'exporter/export.py', 'export', :db, :tables, $label_arg, $explore_arg);
+-- Options first, then '--', so a database name starting with '-' isn't read as an option.
+SET result = sqlpage.exec('python', 'exporter/export.py', 'export', $label_arg, $explore_arg, '--', :db, :tables);
 SET ok = json_extract($result, '$.ok');
 SET model = json_extract($result, '$.model.label');
 
@@ -31,6 +37,10 @@ SELECT 'alert' AS component, 'azure' AS color, 'chart-bar' AS icon, 'Loaded into
     'The tables are available in the explorer as ' || $model || '.<table>'
     || iif(json_extract($result, '$.model.replaced'), ', replacing the earlier model with that name.', '.') AS description
 WHERE $model IS NOT NULL;
+
+SELECT 'alert' AS component, 'orange' AS color, 'alert-triangle' AS icon, 'Not loaded into the explorer' AS title,
+    'The export file is complete, but loading it into the explorer failed: ' || json_extract($result, '$.model_error') AS description
+WHERE json_extract($result, '$.model_error') IS NOT NULL;
 
 SELECT 'button' AS component WHERE $ok = 1;
 SELECT 'Download SQLite file' AS title, 'download' AS icon, 'green' AS color,

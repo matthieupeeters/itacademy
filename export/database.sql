@@ -2,7 +2,8 @@
 -- Spec 003 (story 015): choose whether, and under which name, to load them into the explorer.
 SELECT 'redirect' AS component, 'index.sql' AS link WHERE $db IS NULL;
 
-SET result = sqlpage.exec('python', 'exporter/export.py', 'tables', $db);
+-- '--' ends the options, so a database name starting with '-' isn't read as one.
+SET result = sqlpage.exec('python', 'exporter/export.py', 'tables', '--', $db);
 SET ok = json_extract($result, '$.ok');
 
 SELECT 'dynamic' AS component, sqlpage.run_sql('shell.sql') AS properties;

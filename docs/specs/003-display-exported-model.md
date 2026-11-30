@@ -61,11 +61,11 @@ When exporting, the data engineer can load the exported tables into the explorer
 
 | ID     | Requirement                                                                                                                  | Priority | User Story |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------- | -------- | ---------- |
-| FR-001 | The export form shall offer "Load into the explorer" (on by default) and a model name, defaulting to the database name with characters other than letters, digits, `_` and `-` replaced by `_`. | Must | US-015 |
-| FR-002 | The system shall accept model names that start with a letter and have at most 40 letters, digits, `_` or `-`, and refuse others before any file is written. | Must | US-015 |
+| FR-001 | The export form shall offer "Load into the explorer" (on by default) and a model name, defaulting to the database name with characters other than letters, digits, `_` and `-` replaced by `_` (or `export` when that doesn't start with a letter). | Must | US-015 |
+| FR-002 | When loading into the explorer, the system shall accept model names that start with a letter and have at most 40 letters, digits, `_` or `-`, and refuse others before any file is written. Without loading, the name is ignored. | Must | US-015 |
 | FR-003 | The system shall load every table of the export file into the explorer as `<model>.<table>`, with the same columns, keys and data, and with foreign keys pointing to the model's own tables. | Must | US-015 |
 | FR-004 | Loading a model with an existing name shall replace all of that model's tables, and the result page shall say so.           | Must     | US-015     |
-| FR-005 | Loading shall be all or nothing: when it fails, the explorer still shows the previous version of the model, or no model.    | Must     | US-015     |
+| FR-005 | Loading shall be all or nothing: when it fails, the explorer still shows the previous version of the model, or no model. The export file is still offered for download, with a warning that loading failed. | Must | US-015 |
 | FR-006 | After loading, the result page shall show an "Explore <fact table>" button for each fact table of the model.               | Must     | US-015     |
 | FR-007 | The system shall list the loaded models with name (linking to the explorer), source server and database, number of tables and rows, and load time. | Must | US-015, US-020 |
 | FR-008 | The system shall let the user remove a model, which removes its tables and the explorer pages generated for them, and keeps the export file. | Must | US-020 |
@@ -175,8 +175,10 @@ An export loaded into the explorer.
 | EC-1 | Model name empty                                          | The form requires it; without it the database name is used             |
 | EC-2 | Model name that differs only in case from an existing one | Same model: names are case-insensitive, like SQLite table names, so `salesdw` replaces `SalesDW` |
 | EC-3 | The explorer database is busy (e.g. a long chart query)   | Loading waits up to 30 seconds, then fails without changes              |
-| EC-4 | SQLPage never started, so migrations didn't run           | Error asking to start the app once                                      |
+| EC-4 | SQLPage never started, so migrations didn't run           | Error asking to start the app once, before any file is written         |
 | EC-5 | A model's name looks like the demo tables (e.g. "fact")   | No clash: model tables always contain a dot, demo tables never do       |
+| EC-6 | Loading fails after the file was written                  | "Export finished" with the download button, plus a warning with the reason loading failed |
+| EC-7 | Another website submits a form to the app (CSRF)          | Refused: redirected to the export page without changes                 |
 
 ## 8. Success Criteria
 

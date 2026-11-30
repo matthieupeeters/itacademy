@@ -57,7 +57,8 @@ User-facing docs are in `README.md`. Specs are in `docs/specs/` (start with `doc
 
 - SQLPage only talks to SQLite. The export pages call `sqlpage.exec('python', 'exporter/export.py', ...)` and read the JSON it prints with `json_extract` / `json_each`.
 - The exporter always prints exactly one JSON object and exits 0, because a non-zero exit fails the whole page. Errors are `{"ok": false, "error": "..."}`, shown in an alert.
-- Tables are selected by SQL Server `object_id` (checkbox values), so names never go into SQL text. Export files are written as `.partial` and renamed when complete.
+- Tables are selected by SQL Server `object_id` (checkbox values), so names never go into SQL text. Export files get a unique name (`_2`, `_3` within the same second), are written as `.partial` and renamed when complete.
+- With `--explore`, the explorer database is checked before the export starts. If loading still fails, the export counts as successful and the reason is in `model_error`.
 - **Loading a model**: the export file is `ATTACH`ed to the explorer database, and in one `BEGIN IMMEDIATE` transaction:
   1. the old model's tables, generated pages and registry row are dropped;
   2. each table's `CREATE TABLE` is copied with `<label>.` put before its name and its `REFERENCES` targets;
@@ -75,7 +76,9 @@ Edit `sqlpage/explorer.sql.tpl`. To add a placeholder, compute its value in the 
 - `sqlpage.exec` quirks:
   - Its arguments must be literals or variables; compute them with `SET` first.
   - It leaves out NULL arguments entirely, which is how optional flags (`$label_arg`, `$explore_arg`) work.
+  - Put options first, then `'--'`, then user input (database name, table ids). Otherwise a name like `-h` is read as an option.
   - It passes SQLPage's environment, including `SQLSERVER_URL`, to the program.
+- Pages that change state (POST) start with an `Origin` check against `Host` (CSRF); copy it to new ones.
 - `sqlpage.url_encode()` can't be applied per row; the exporter returns `url_name` fields, or pages encode with a `replace()` chain.
 - Specs come first: update `docs/specs/` when behaviour changes, and add stories to `docs/product/story-map.md` before specifying new features (keep story numbers stable).
 

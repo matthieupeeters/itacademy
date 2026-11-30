@@ -23,7 +23,7 @@ WHERE $ok = 1;
 SELECT json_extract(value, '$.name') AS title,
     'database.sql?db=' || json_extract(value, '$.url_name') AS link,
     'database' AS icon,
-    printf('%.1f MB, created %s', json_extract(value, '$.size_mb'), json_extract(value, '$.created')) AS description
+    COALESCE(printf('%.1f MB, ', json_extract(value, '$.size_mb')), '') || 'created ' || json_extract(value, '$.created') AS description
 FROM json_each($result, '$.databases');
 
 -- Models: exports loaded into the explorer, as "<label>.<table>" tables.

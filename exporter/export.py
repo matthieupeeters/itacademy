@@ -85,11 +85,17 @@ def main() -> int:
         elif args.command == "tables":
             result = list_tables(args.database)
         elif args.command == "export":
-            label = check_label(args.label or default_label(args.database))  # before writing any file
+            if args.explore:  # check what can be checked before writing any file
+                label = check_label(args.label or default_label(args.database))
+                open_explorer_db(args.explorer_db).close()
             result = export_tables(args.database, parse_table_ids(args.tables), args.out_dir)
             if args.explore:
-                result["model"] = load_into_explorer(args.explorer_db, label, args.database,
-                                                     args.out_dir / result["file"])
+                # The file is complete at this point: a failed load is reported next to it, not instead of it.
+                try:
+                    result["model"] = load_into_explorer(args.explorer_db, label, args.database,
+                                                         args.out_dir / result["file"])
+                except Exception as e:
+                    result["model_error"] = str(e) if isinstance(e, UserError) else describe_error(e)
         else:
             result = unload_model(args.explorer_db, check_label(args.label))
         print(json.dumps({"ok": True, **result}))
@@ -113,15 +119,19 @@ def list_databases() -> dict:
         server, version, edition, login = source.execute(
             """SELECT @@SERVERNAME, CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)),
                       CAST(SERVERPROPERTY('Edition') AS nvarchar(128)), SUSER_SNAME()""").fetchone()
+        # sys.master_files is only visible with VIEW ANY DEFINITION or similar, hence the LEFT JOIN:
+        # for other logins the size is unknown. HAS_DBACCESS hides databases the login can't open.
         rows = source.execute(
             """SELECT d.name, SUM(CAST(f.size AS bigint)) * 8 / 1024.0, CONVERT(char(10), d.create_date, 23)
-               FROM sys.databases d JOIN sys.master_files f ON f.database_id = d.database_id
+               FROM sys.databases d LEFT JOIN sys.master_files f ON f.database_id = d.database_id
                WHERE d.database_id > 4 AND d.state_desc = 'ONLINE'  -- skip master, tempdb, model, msdb
+                 AND HAS_DBACCESS(d.name) = 1
                GROUP BY d.name, d.create_date
                ORDER BY d.name""").fetchall()
     return {
         "server": server, "version": f"{version} ({edition})", "login": login,
-        "databases": [{"name": name, "url_name": quote(name, safe=""), "size_mb": round(float(size), 1),
+        "databases": [{"name": name, "url_name": quote(name, safe=""),
+                       "size_mb": None if size is None else round(float(size), 1),
                        "created": created} for name, size, created in rows],
     }
 
@@ -173,8 +183,9 @@ def connect(database: str):
     try:
         return pyodbc.connect(connection_string, autocommit=True, timeout=10)
     except pyodbc.Error as e:
-        if e.args and e.args[0] == "42000":  # login failed for this database, or it doesn't exist
-            raise UserError(f"Cannot open database {database!r}: {e.args[-1]}") from e
+        if e.args and e.args[0] in ("28000", "42000"):  # login failed, or the database doesn't exist or is closed to it
+            raise UserError(f"Cannot open database {database!r} with this login. Check that the database exists "
+                            f"and SQLSERVER_URL in .env. ({e.args[-1].split(';')[0]})") from e
         raise
 
 
@@ -203,14 +214,9 @@ def parse_table_ids(tables_json: str) -> list[int]:
 
 def export_tables(database: str, table_ids: list[int], out_dir: Path) -> dict:
     started = time.monotonic()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    target = out_dir / f"{safe_file_name(database)}_{stamp}.sqlite"
-    partial = target.with_suffix(".sqlite.partial")
-
     with connect(database) as source:
         tables = read_tables(source, table_ids)
-        partial.unlink(missing_ok=True)
+        target, partial = reserve_file_name(out_dir, safe_file_name(database))
         try:
             dest = sqlite3.connect(partial)
             try:
@@ -233,22 +239,39 @@ def export_tables(database: str, table_ids: list[int], out_dir: Path) -> dict:
     }
 
 
+def reserve_file_name(out_dir: Path, base: str) -> tuple[Path, Path]:
+    """Returns a new `<base>_<timestamp>[_n].sqlite` that doesn't exist yet, and its .partial file,
+    which is created here so that concurrent exports can't pick the same name."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    for n in range(1, 1000):
+        target = out_dir / f"{base}_{stamp}{'' if n == 1 else f'_{n}'}.sqlite"
+        partial = target.with_suffix(".sqlite.partial")
+        if target.exists():
+            continue
+        try:
+            partial.open("x").close()  # an empty file is a valid new SQLite database
+        except FileExistsError:
+            continue
+        return target, partial
+    raise UserError("Too many exports of this database in one second.")
+
+
 def read_tables(source, table_ids: list[int]) -> list[dict]:
-    """Reads names, columns, primary keys and foreign keys of the selected tables."""
-    placeholders = ",".join("?" * len(table_ids))
-    rows = source.execute(
-        f"""SELECT t.object_id, s.name, t.name
-            FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
-            WHERE t.object_id IN ({placeholders})
-            ORDER BY s.name, t.name""",
-        table_ids,
-    ).fetchall()
-    missing = set(table_ids) - {r[0] for r in rows}
+    """Reads names, columns, keys and foreign keys of the selected tables."""
+    # Filtered here rather than with IN (...): SQL Server allows at most 2100 parameters.
+    selected = set(table_ids)
+    rows = [r for r in source.execute(
+        """SELECT t.object_id, s.name, t.name
+           FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id
+           ORDER BY s.name, t.name""").fetchall() if r[0] in selected]
+    missing = selected - {r[0] for r in rows}
     if missing:
         raise UserError(f"Tables not found (were they dropped?): object_id {sorted(missing)}")
 
     tables = []
     for object_id, schema, name in rows:
+        keys = read_keys(source, object_id)
         tables.append({
             "object_id": object_id,
             "schema": schema,
@@ -257,13 +280,8 @@ def read_tables(source, table_ids: list[int]) -> list[dict]:
             # SQLite has no schemas: dbo tables keep their name, others get a schema prefix.
             "target": name if schema == "dbo" else f"{schema}_{name}",
             "columns": read_columns(source, object_id),
-            "primary_key": [r[0] for r in source.execute(
-                """SELECT c.name
-                   FROM sys.indexes i
-                   JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                   JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                   WHERE i.object_id = ? AND i.is_primary_key = 1
-                   ORDER BY ic.key_ordinal""", object_id)],
+            "primary_key": keys.pop("primary", []),
+            "unique_keys": list(keys.values()),
             "foreign_keys": read_foreign_keys(source, object_id),
         })
 
@@ -274,9 +292,28 @@ def read_tables(source, table_ids: list[int]) -> list[dict]:
     return tables
 
 
+def read_keys(source, object_id: int) -> dict:
+    """Primary key (as "primary") and unique keys: column lists by index id. Unique keys are kept
+    because foreign keys may reference them, and SQLite requires the referenced columns to be unique."""
+    keys: dict = {}
+    for index_id, is_primary, column in source.execute(
+            """SELECT i.index_id, i.is_primary_key, c.name
+               FROM sys.indexes i
+               JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+               JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+               WHERE i.object_id = ? AND i.is_unique = 1 AND i.has_filter = 0 AND ic.is_included_column = 0
+               ORDER BY i.index_id, ic.key_ordinal""", object_id):
+        keys.setdefault("primary" if is_primary else index_id, []).append(column)
+    return keys
+
+
 def read_columns(source, object_id: int) -> list[dict]:
+    # Alias types (sysname, or user-defined like AdventureWorks' Name) are mapped to their base type,
+    # so that SQLite gets a type name it understands. CLR types (geography, ...) keep their own name.
     rows = source.execute(
-        """SELECT c.name, ty.name, c.max_length, c.precision, c.scale, c.is_nullable
+        """SELECT c.name, CASE WHEN ty.user_type_id <> ty.system_type_id AND ty.is_assembly_type = 0
+                               THEN TYPE_NAME(c.system_type_id) ELSE ty.name END,
+                  c.max_length, c.precision, c.scale, c.is_nullable
            FROM sys.columns c JOIN sys.types ty ON ty.user_type_id = c.user_type_id
            WHERE c.object_id = ?
            ORDER BY c.column_id""",
@@ -324,6 +361,8 @@ def create_table_sql(table: dict, tables: list[dict]) -> str:
     lines = [f"{q(c['name'])} {c['type']}{'' if c['nullable'] else ' NOT NULL'}" for c in table["columns"]]
     if table["primary_key"]:
         lines.append(f"PRIMARY KEY ({', '.join(map(q, table['primary_key']))})")
+    for columns in table["unique_keys"]:
+        lines.append(f"UNIQUE ({', '.join(map(q, columns))})")
     exported = {t["object_id"]: t["target"] for t in tables}
     for fk in table["foreign_keys"]:
         if fk["referenced_object_id"] in exported:  # only keep keys between exported tables
